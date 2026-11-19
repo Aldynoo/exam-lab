@@ -29,6 +29,7 @@ export interface TestRow {
   available_to: string | null;
   require_seb: boolean;
   terminate_on_focus_loss: boolean;
+  require_roster: boolean;
   created_at: string;
   updated_at: string;
 }

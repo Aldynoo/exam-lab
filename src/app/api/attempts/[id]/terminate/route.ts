@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ensureSeeded } from "@/lib/db";
+import { ensureReady } from "@/lib/db";
 import {
   assertAttemptSession,
   recordSecurityEvent,
@@ -18,7 +18,7 @@ const schema = z.object({
 });
 
 export async function POST(request: Request, { params }: Params) {
-  await ensureSeeded();
+  await ensureReady();
   const { id } = await params;
   const token = request.headers.get("x-session-token") || "";
 

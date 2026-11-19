@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,10 +16,23 @@ import {
 
 export default function TeacherLoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("teacher@examlab.local");
-  const [password, setPassword] = useState("teacher123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [setupRequired, setSetupRequired] = useState(false);
+
+  useEffect(() => {
+    async function check() {
+      const res = await fetch("/api/auth/setup");
+      const data = await res.json();
+      if (data.setupRequired) {
+        setSetupRequired(true);
+        router.replace("/teacher/setup");
+      }
+    }
+    void check();
+  }, [router]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -32,7 +45,13 @@ export default function TeacherLoginPage() {
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Login failed");
+      if (!res.ok) {
+        if (data.setupRequired) {
+          router.push("/teacher/setup");
+          return;
+        }
+        throw new Error(data.error || "Login failed");
+      }
       router.push("/teacher");
       router.refresh();
     } catch (err) {
@@ -42,13 +61,21 @@ export default function TeacherLoginPage() {
     }
   }
 
+  if (setupRequired) {
+    return (
+      <main className="mx-auto flex min-h-screen items-center justify-center text-sm text-slate-500">
+        Redirecting to setup…
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto flex min-h-screen max-w-md items-center px-4">
       <Card className="w-full">
         <CardHeader>
           <CardTitle>Teacher sign in</CardTitle>
           <CardDescription>
-            Demo account: teacher@examlab.local / teacher123
+            Use the teacher account created during setup.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -58,6 +85,7 @@ export default function TeacherLoginPage() {
               <Input
                 id="email"
                 type="email"
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -68,6 +96,7 @@ export default function TeacherLoginPage() {
               <Input
                 id="password"
                 type="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required

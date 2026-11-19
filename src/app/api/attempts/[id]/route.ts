@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getTeacherSession } from "@/lib/auth";
-import { ensureSeeded, sql } from "@/lib/db";
+import { ensureReady, sql } from "@/lib/db";
 import {
   getAnswers,
   getAttempt,
@@ -12,7 +12,7 @@ import type { TestRow } from "@/lib/types";
 type Params = { params: Promise<{ id: string }> };
 
 export async function GET(request: Request, { params }: Params) {
-  await ensureSeeded();
+  await ensureReady();
   const { id } = await params;
   const attempt = await getAttempt(id);
   if (!attempt) {

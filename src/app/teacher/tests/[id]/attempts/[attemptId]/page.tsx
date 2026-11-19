@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getTeacherSession } from "@/lib/auth";
-import { ensureSeeded, sql } from "@/lib/db";
+import { ensureReady, sql } from "@/lib/db";
 import {
   getAnswers,
   getAttempt,
@@ -14,7 +14,7 @@ type Props = {
 };
 
 export default async function AttemptReviewPage({ params }: Props) {
-  await ensureSeeded();
+  await ensureReady();
   const teacher = await getTeacherSession();
   if (!teacher) redirect("/teacher/login");
 

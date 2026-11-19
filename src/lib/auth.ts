@@ -1,17 +1,34 @@
+import { randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import bcrypt from "bcryptjs";
-import { sql, ensureSeeded } from "./db";
+import { ensureReady, sql } from "./db";
 import type { Teacher } from "./types";
 
 const COOKIE_NAME = "examlab_teacher";
 const SESSION_HOURS = 12;
 
-function secretKey() {
-  const secret =
-    process.env.TEACHER_SESSION_SECRET?.trim() ||
-    "examlab-dev-secret-change-me";
-  return new TextEncoder().encode(secret);
+type GlobalAuth = { localSessionSecret?: string };
+const g = globalThis as typeof globalThis & { __examlabAuth?: GlobalAuth };
+g.__examlabAuth ??= {};
+
+function hasDatabaseUrl() {
+  return Boolean(process.env.DATABASE_URL?.trim());
+}
+
+/** Signing key for teacher JWTs. No fixed fallback secret is shipped. */
+export function getSessionSecretKey(): Uint8Array {
+  const fromEnv = process.env.TEACHER_SESSION_SECRET?.trim();
+  if (fromEnv) {
+    return new TextEncoder().encode(fromEnv);
+  }
+  // Published/Postgres deployments must set TEACHER_SESSION_SECRET.
+  if (hasDatabaseUrl() || process.env.NODE_ENV === "production") {
+    throw new Error("TEACHER_SESSION_SECRET_MISSING");
+  }
+  // Local-only: ephemeral random secret for this process (not a shipped constant).
+  g.__examlabAuth!.localSessionSecret ??= randomBytes(32).toString("hex");
+  return new TextEncoder().encode(g.__examlabAuth!.localSessionSecret);
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -34,13 +51,13 @@ export async function createTeacherSession(teacher: Teacher): Promise<void> {
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_HOURS}h`)
-    .sign(secretKey());
+    .sign(getSessionSecretKey());
 
   const jar = await cookies();
   jar.set(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production" || hasDatabaseUrl(),
     path: "/",
     maxAge: SESSION_HOURS * 60 * 60,
   });
@@ -52,12 +69,12 @@ export async function clearTeacherSession(): Promise<void> {
 }
 
 export async function getTeacherSession(): Promise<Teacher | null> {
-  await ensureSeeded();
+  await ensureReady();
   const jar = await cookies();
   const token = jar.get(COOKIE_NAME)?.value;
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, secretKey());
+    const { payload } = await jwtVerify(token, getSessionSecretKey());
     const id = String(payload.sub ?? "");
     if (!id) return null;
     const rows = await sql<Teacher>(
@@ -76,4 +93,12 @@ export async function requireTeacher(): Promise<Teacher> {
     throw new Error("UNAUTHORIZED");
   }
   return teacher;
+}
+
+export async function teacherCount(): Promise<number> {
+  await ensureReady();
+  const rows = await sql<{ count: string }>(
+    "select count(*)::text as count from teachers",
+  );
+  return Number(rows[0]?.count ?? 0);
 }

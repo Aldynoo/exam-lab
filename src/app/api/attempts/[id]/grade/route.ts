@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getTeacherSession } from "@/lib/auth";
-import { ensureSeeded, sql } from "@/lib/db";
+import { ensureReady, sql } from "@/lib/db";
 import { getAttempt } from "@/lib/attempt-service";
 import type { TestRow } from "@/lib/types";
 
@@ -22,7 +22,7 @@ const schema = z.object({
 });
 
 export async function POST(request: Request, { params }: Params) {
-  await ensureSeeded();
+  await ensureReady();
   const teacher = await getTeacherSession();
   if (!teacher) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

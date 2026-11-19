@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { ensureSeeded } from "@/lib/db";
+import { ensureReady } from "@/lib/db";
 import { getTasksForTest, getTestByCode } from "@/lib/attempt-service";
 
 type Params = { params: Promise<{ code: string }> };
 
 export async function GET(_request: Request, { params }: Params) {
-  await ensureSeeded();
+  await ensureReady();
   const { code } = await params;
   const test = await getTestByCode(code);
   if (!test) {

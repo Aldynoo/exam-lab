@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   createTeacherSession,
+  getSessionSecretKey,
+  teacherCount,
   verifyPassword,
 } from "@/lib/auth";
-import { ensureSeeded, sql } from "@/lib/db";
+import { ensureReady, sql } from "@/lib/db";
 
 const bodySchema = z.object({
   email: z.string().email(),
@@ -12,7 +14,28 @@ const bodySchema = z.object({
 });
 
 export async function POST(request: Request) {
-  await ensureSeeded();
+  await ensureReady();
+
+  try {
+    getSessionSecretKey();
+  } catch {
+    return NextResponse.json(
+      {
+        error:
+          "Teacher session signing is not configured. Set TEACHER_SESSION_SECRET.",
+      },
+      { status: 503 },
+    );
+  }
+
+  const count = await teacherCount();
+  if (count === 0) {
+    return NextResponse.json(
+      { error: "No teacher account exists yet. Complete setup first.", setupRequired: true },
+      { status: 403 },
+    );
+  }
+
   const json = await request.json().catch(() => null);
   const parsed = bodySchema.safeParse(json);
   if (!parsed.success) {
@@ -29,7 +52,10 @@ export async function POST(request: Request) {
     parsed.data.email,
   ]);
   const teacher = rows[0];
-  if (!teacher || !(await verifyPassword(parsed.data.password, teacher.password_hash))) {
+  if (
+    !teacher ||
+    !(await verifyPassword(parsed.data.password, teacher.password_hash))
+  ) {
     return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
   }
 

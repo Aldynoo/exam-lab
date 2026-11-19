@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getTeacherSession } from "@/lib/auth";
-import { ensureSeeded, sql } from "@/lib/db";
+import { ensureReady, sql } from "@/lib/db";
 import { generateAccessCode, generateId } from "@/lib/utils";
 
 export async function GET() {
-  await ensureSeeded();
+  await ensureReady();
   const teacher = await getTeacherSession();
   if (!teacher) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -25,17 +25,18 @@ export async function GET() {
 }
 
 const createSchema = z.object({
-  title: z.string().min(1),
-  description: z.string().optional(),
+  title: z.string().min(1).max(200),
+  description: z.string().max(5000).optional(),
   time_limit_minutes: z.number().int().positive().nullable().optional(),
   require_seb: z.boolean().optional(),
   terminate_on_focus_loss: z.boolean().optional(),
+  require_roster: z.boolean().optional(),
   available_from: z.string().nullable().optional(),
   available_to: z.string().nullable().optional(),
 });
 
 export async function POST(request: Request) {
-  await ensureSeeded();
+  await ensureReady();
   const teacher = await getTeacherSession();
   if (!teacher) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -52,8 +53,8 @@ export async function POST(request: Request) {
     `insert into tests (
       id, teacher_id, title, description, access_code,
       time_limit_minutes, available_from, available_to,
-      require_seb, terminate_on_focus_loss
-    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+      require_seb, terminate_on_focus_loss, require_roster
+    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
     returning *`,
     [
       id,
@@ -66,6 +67,7 @@ export async function POST(request: Request) {
       parsed.data.available_to ?? null,
       parsed.data.require_seb ?? false,
       parsed.data.terminate_on_focus_loss ?? true,
+      parsed.data.require_roster ?? true,
     ],
   );
 

@@ -29,7 +29,7 @@ export default function HomePage() {
             <Link href="/teacher/login">Teacher dashboard</Link>
           </Button>
           <Button asChild size="lg" variant="outline">
-            <Link href="/exam/DEMO2026">Try demo exam</Link>
+            <Link href="/teacher/setup">First-time teacher setup</Link>
           </Button>
         </div>
         <dl className="mt-14 grid max-w-3xl gap-6 text-sm text-slate-600 md:grid-cols-3">

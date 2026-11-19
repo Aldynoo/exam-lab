@@ -1,10 +1,5 @@
-import bcrypt from "bcryptjs";
 import { sql } from "./db";
-import { generateId } from "./utils";
-
-async function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, 10);
-}
+import { generateAccessCode, generateId } from "./utils";
 
 function sampleWorkbook() {
   return {
@@ -53,15 +48,21 @@ function sampleWorkbook() {
   };
 }
 
-export async function seedDemoData(): Promise<void> {
-  const teacherId = generateId("tch");
-  const passwordHash = await hashPassword("teacher123");
-
-  await sql(
-    `insert into teachers (id, email, name, password_hash)
-     values ($1, $2, $3, $4)`,
-    [teacherId, "teacher@examlab.local", "Demo Teacher", passwordHash],
+/** Creates a sample multi-mode exam for a newly registered teacher. No passwords. */
+export async function createSampleExamForTeacher(
+  teacherId: string,
+): Promise<{ testId: string; accessCode: string }> {
+  const existing = await sql<{ count: string }>(
+    "select count(*)::text as count from tests where teacher_id = $1",
+    [teacherId],
   );
+  if (Number(existing[0]?.count ?? 0) > 0) {
+    const row = await sql<{ id: string; access_code: string }>(
+      "select id, access_code from tests where teacher_id = $1 order by created_at asc limit 1",
+      [teacherId],
+    );
+    return { testId: row[0].id, accessCode: row[0].access_code };
+  }
 
   const students = [
     ["moodle.alice", "Alice Novak"],
@@ -71,26 +72,29 @@ export async function seedDemoData(): Promise<void> {
   for (const [identifier, displayName] of students) {
     await sql(
       `insert into students (id, teacher_id, identifier, display_name)
-       values ($1, $2, $3, $4)`,
+       values ($1, $2, $3, $4)
+       on conflict (teacher_id, identifier) do nothing`,
       [generateId("stu"), teacherId, identifier, displayName],
     );
   }
 
   const testId = generateId("tst");
+  const accessCode = generateAccessCode();
   await sql(
     `insert into tests (
       id, teacher_id, title, description, access_code,
-      time_limit_minutes, require_seb, terminate_on_focus_loss
-    ) values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      time_limit_minutes, require_seb, terminate_on_focus_loss, require_roster
+    ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       testId,
       teacherId,
       "Practical Skills Midterm",
       "Complete each task in order. You cannot return to previous tasks. Stay in the exam window until you submit.",
-      "DEMO2026",
+      accessCode,
       60,
       false,
       false,
+      true,
     ],
   );
 
@@ -171,7 +175,7 @@ INSERT INTO grades VALUES (1, 90), (1, 80), (2, 70), (2, 75), (3, 95), (3, 85);
       max_score: 20,
       config: {
         starterHtml:
-          "<div class=\"card\">\n  <h1>Your Name</h1>\n  <p>Student</p>\n  <button>Contact</button>\n</div>",
+          '<div class="card">\n  <h1>Your Name</h1>\n  <p>Student</p>\n  <button>Contact</button>\n</div>',
         starterCss:
           "body { font-family: system-ui; display: grid; place-items: center; min-height: 100vh; background: #f3f4f6; }\n.card { background: white; padding: 24px; border-radius: 12px; width: 280px; box-shadow: 0 8px 24px rgba(0,0,0,.08); }\nh1 { margin: 0 0 8px; font-size: 22px; }\nbutton { margin-top: 12px; background: #217346; color: white; border: 0; padding: 8px 14px; border-radius: 8px; }",
         starterJs: "",
@@ -199,4 +203,6 @@ INSERT INTO grades VALUES (1, 90), (1, 80), (2, 70), (2, 75), (3, 95), (3, 85);
       ],
     );
   }
+
+  return { testId, accessCode };
 }

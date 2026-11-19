@@ -11,23 +11,26 @@ env -u DATABASE_URL npm run dev -- --port 3847
 
 Open [http://127.0.0.1:3847](http://127.0.0.1:3847).
 
-### Demo accounts
-
-| Role | Credentials |
-|------|-------------|
-| Teacher | `teacher@examlab.local` / `teacher123` |
-| Student exam | Access code `DEMO2026` (e.g. username `moodle.alice`) |
+1. Open **First-time teacher setup** and create your own teacher account (password min. 10 characters).
+2. Optionally keep “Create a sample multi-mode exam and roster”.
+3. Share the student link `/exam/<ACCESS_CODE>` from the teacher dashboard.
 
 Local development uses in-memory [PGlite](https://pglite.dev/) when `DATABASE_URL` is unset. Published Cursor apps get Postgres via `cursor-app.json`.
+
+### Required secret (published app)
+
+| Name | Purpose |
+|------|---------|
+| `TEACHER_SESSION_SECRET` | Signs teacher session cookies. Required when `DATABASE_URL` is set. |
 
 ## Moodle setup
 
 1. In your Moodle course, turn editing on.
 2. Add an activity → **URL**.
-3. Paste the exam link, e.g. `https://<your-host>/exam/DEMO2026`.
+3. Paste the exam link from the teacher dashboard (for example `/exam/AB12CD34`).
 4. Name it (e.g. “Excel Practical Test”) and save.
 
-No Moodle administrator rights are required for URL-based access. Students identify with their Moodle username (or any unique ID you import).
+No Moodle administrator rights are required for URL-based access. By default, students must appear on the imported roster (Moodle username / identifier).
 
 ## Features
 
@@ -50,5 +53,5 @@ No Moodle administrator rights are required for URL-based access. Students ident
 ## Notes
 
 - Spreadsheet engine: [Univer](https://univer.ai) (`@univerjs/presets`)
-- Auth: teacher session cookie (JWT). Student attempts use per-attempt session tokens stored in the browser.
+- Auth: teacher accounts are created via one-time setup (no default password). Student attempts use per-attempt session tokens stored only in the browser (never in URLs).
 - Gradebook LTI/Moodle sync is intentionally out of scope for this first slice.

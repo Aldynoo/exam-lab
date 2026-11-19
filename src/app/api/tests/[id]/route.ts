@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getTeacherSession } from "@/lib/auth";
-import { ensureSeeded, sql } from "@/lib/db";
+import { ensureReady, sql } from "@/lib/db";
 import { getTasksForTest, normalizeTask } from "@/lib/attempt-service";
 import type { TaskRow } from "@/lib/types";
 
@@ -16,7 +16,7 @@ async function ownedTest(id: string, teacherId: string) {
 }
 
 export async function GET(_request: Request, { params }: Params) {
-  await ensureSeeded();
+  await ensureReady();
   const teacher = await getTeacherSession();
   if (!teacher) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -41,17 +41,18 @@ export async function GET(_request: Request, { params }: Params) {
 }
 
 const updateSchema = z.object({
-  title: z.string().min(1).optional(),
-  description: z.string().optional(),
+  title: z.string().min(1).max(200).optional(),
+  description: z.string().max(5000).optional(),
   time_limit_minutes: z.number().int().positive().nullable().optional(),
   require_seb: z.boolean().optional(),
   terminate_on_focus_loss: z.boolean().optional(),
+  require_roster: z.boolean().optional(),
   available_from: z.string().nullable().optional(),
   available_to: z.string().nullable().optional(),
 });
 
 export async function PATCH(request: Request, { params }: Params) {
-  await ensureSeeded();
+  await ensureReady();
   const teacher = await getTeacherSession();
   if (!teacher) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -74,8 +75,9 @@ export async function PATCH(request: Request, { params }: Params) {
       time_limit_minutes = coalesce($4, time_limit_minutes),
       require_seb = coalesce($5, require_seb),
       terminate_on_focus_loss = coalesce($6, terminate_on_focus_loss),
-      available_from = coalesce($7, available_from),
-      available_to = coalesce($8, available_to),
+      require_roster = coalesce($7, require_roster),
+      available_from = coalesce($8, available_from),
+      available_to = coalesce($9, available_to),
       updated_at = NOW()
      where id = $1
      returning *`,
@@ -86,6 +88,7 @@ export async function PATCH(request: Request, { params }: Params) {
       d.time_limit_minutes === undefined ? null : d.time_limit_minutes,
       d.require_seb ?? null,
       d.terminate_on_focus_loss ?? null,
+      d.require_roster ?? null,
       d.available_from === undefined ? null : d.available_from,
       d.available_to === undefined ? null : d.available_to,
     ],
@@ -94,7 +97,7 @@ export async function PATCH(request: Request, { params }: Params) {
 }
 
 export async function DELETE(_request: Request, { params }: Params) {
-  await ensureSeeded();
+  await ensureReady();
   const teacher = await getTeacherSession();
   if (!teacher) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -110,7 +113,7 @@ export async function DELETE(_request: Request, { params }: Params) {
 
 export async function PUT(request: Request, { params }: Params) {
   // Replace task list
-  await ensureSeeded();
+  await ensureReady();
   const teacher = await getTeacherSession();
   if (!teacher) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

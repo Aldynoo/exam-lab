@@ -155,6 +155,7 @@ export default function TestEditor({
           time_limit_minutes: test.time_limit_minutes,
           require_seb: test.require_seb,
           terminate_on_focus_loss: test.terminate_on_focus_loss,
+          require_roster: test.require_roster,
         }),
       });
       const data = await res.json();
@@ -349,6 +350,16 @@ export default function TestEditor({
                 }
               />
               Require Safe Exam Browser
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={test.require_roster !== false}
+                onChange={(e) =>
+                  setTest({ ...test, require_roster: e.target.checked })
+                }
+              />
+              Require imported student roster
             </label>
           </div>
         </CardContent>

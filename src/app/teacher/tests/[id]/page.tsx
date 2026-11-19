@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getTeacherSession } from "@/lib/auth";
-import { ensureSeeded, sql } from "@/lib/db";
+import { ensureReady, sql } from "@/lib/db";
 import { getTasksForTest } from "@/lib/attempt-service";
 import TestEditor from "@/components/teacher/TestEditor";
 import type { AttemptRow, TestRow } from "@/lib/types";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string }> };
 
 export default async function TeacherTestPage({ params }: Props) {
-  await ensureSeeded();
+  await ensureReady();
   const teacher = await getTeacherSession();
   if (!teacher) redirect("/teacher/login");
 

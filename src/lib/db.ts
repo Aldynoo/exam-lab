@@ -8,7 +8,7 @@ const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
 type GlobalDb = {
   pool?: pg.Pool;
   local?: Promise<PGlite>;
-  seeded?: boolean;
+  ready?: boolean;
   queue?: Promise<unknown>;
 };
 
@@ -27,7 +27,6 @@ export async function sql<T = Record<string, unknown>>(
     return (await g.__examlabDb!.pool.query(text, params)).rows as T[];
   }
 
-  // Serialize local PGlite access so concurrent Next.js requests share one DB.
   const run = async () => {
     g.__examlabDb!.local ??= startLocal().catch((error: unknown) => {
       g.__examlabDb!.local = undefined;
@@ -51,8 +50,6 @@ export async function sql<T = Record<string, unknown>>(
 }
 
 async function startLocal(): Promise<PGlite> {
-  // In-memory PGlite for local/dev (survives HMR via globalThis).
-  // Published apps use Postgres via DATABASE_URL.
   const db = new PGlite();
   const migrationsDir = path.join(process.cwd(), "migrations");
   const files = (await readdir(migrationsDir).catch(() => []))
@@ -64,16 +61,9 @@ async function startLocal(): Promise<PGlite> {
   return db;
 }
 
-export async function ensureSeeded(): Promise<void> {
-  if (g.__examlabDb!.seeded) return;
-  const rows = await sql<{ count: string }>(
-    "select count(*)::text as count from teachers",
-  );
-  if (Number(rows[0]?.count ?? 0) > 0) {
-    g.__examlabDb!.seeded = true;
-    return;
-  }
-  const { seedDemoData } = await import("./seed");
-  await seedDemoData();
-  g.__examlabDb!.seeded = true;
+/** Ensures schema is available. Does not create users or passwords. */
+export async function ensureReady(): Promise<void> {
+  if (g.__examlabDb!.ready) return;
+  await sql("select 1 as ok");
+  g.__examlabDb!.ready = true;
 }

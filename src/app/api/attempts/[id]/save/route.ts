@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ensureSeeded, sql } from "@/lib/db";
+import { ensureReady, sql } from "@/lib/db";
 import {
   assertAttemptSession,
   getTasksForTest,
@@ -9,8 +9,10 @@ import {
 
 type Params = { params: Promise<{ id: string }> };
 
+const MAX_ANSWER_BYTES = 512 * 1024;
+
 const schema = z.object({
-  taskId: z.string().min(1),
+  taskId: z.string().min(1).max(80),
   answer: z.record(z.string(), z.unknown()),
   lock: z.boolean().optional(),
   advance: z.boolean().optional(),
@@ -18,7 +20,7 @@ const schema = z.object({
 });
 
 export async function POST(request: Request, { params }: Params) {
-  await ensureSeeded();
+  await ensureReady();
   const { id } = await params;
   const token = request.headers.get("x-session-token") || "";
   let attempt;
@@ -47,9 +49,31 @@ export async function POST(request: Request, { params }: Params) {
     );
   }
 
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  const rawBody = await request.text();
+  if (rawBody.length > MAX_ANSWER_BYTES) {
+    return NextResponse.json(
+      { error: "Answer payload is too large (512KB max)." },
+      { status: 413 },
+    );
+  }
+
+  let json: unknown = null;
+  try {
+    json = JSON.parse(rawBody);
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  const parsed = schema.safeParse(json);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  }
+
+  if (JSON.stringify(parsed.data.answer).length > MAX_ANSWER_BYTES) {
+    return NextResponse.json(
+      { error: "Answer payload is too large (512KB max)." },
+      { status: 413 },
+    );
   }
 
   const tasks = await getTasksForTest(attempt.test_id);

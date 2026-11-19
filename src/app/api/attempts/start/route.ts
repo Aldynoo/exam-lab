@@ -1,21 +1,26 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ensureSeeded, sql } from "@/lib/db";
+import { ensureReady, sql } from "@/lib/db";
 import {
   getTasksForTest,
   getTestByCode,
 } from "@/lib/attempt-service";
 import { generateId } from "@/lib/utils";
-import type { AttemptRow } from "@/lib/types";
+import type { AttemptRow, TestRow } from "@/lib/types";
 
 const schema = z.object({
-  accessCode: z.string().min(1),
-  studentIdentifier: z.string().min(1),
-  studentName: z.string().optional(),
+  accessCode: z.string().min(1).max(32),
+  studentIdentifier: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .regex(/^[a-zA-Z0-9._@+-]+$/, "Invalid student identifier"),
+  studentName: z.string().trim().max(200).optional(),
 });
 
 export async function POST(request: Request) {
-  await ensureSeeded();
+  await ensureReady();
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
@@ -40,6 +45,27 @@ export async function POST(request: Request) {
   }
 
   const identifier = parsed.data.studentIdentifier.trim();
+  const requireRoster = Boolean(
+    (test as TestRow & { require_roster?: boolean }).require_roster ?? true,
+  );
+
+  if (requireRoster) {
+    const roster = await sql<{ id: string; display_name: string }>(
+      `select id, display_name from students
+       where teacher_id = $1 and lower(identifier) = lower($2)`,
+      [test.teacher_id, identifier],
+    );
+    if (!roster[0]) {
+      return NextResponse.json(
+        {
+          error:
+            "This student ID is not on the roster for this test. Ask your teacher to import your Moodle username.",
+        },
+        { status: 403 },
+      );
+    }
+  }
+
   const existing = await sql<AttemptRow>(
     "select * from attempts where test_id = $1 and lower(student_identifier) = lower($2)",
     [test.id, identifier],
@@ -57,8 +83,6 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     }
-    // Resume only with same browser session token from cookie/localStorage —
-    // issuing a new token would allow a second tab. Require client to send old token.
     const resumeToken = request.headers.get("x-session-token");
     if (!resumeToken || resumeToken !== attempt.session_token) {
       return NextResponse.json(
@@ -89,6 +113,16 @@ export async function POST(request: Request) {
     });
   }
 
+  const rosterName = requireRoster
+    ? (
+        await sql<{ display_name: string }>(
+          `select display_name from students
+           where teacher_id = $1 and lower(identifier) = lower($2)`,
+          [test.teacher_id, identifier],
+        )
+      )[0]?.display_name
+    : undefined;
+
   const sessionToken = generateId("sess");
   const endsAt =
     test.time_limit_minutes != null
@@ -105,7 +139,7 @@ export async function POST(request: Request) {
       generateId("att"),
       test.id,
       identifier,
-      parsed.data.studentName?.trim() || identifier,
+      parsed.data.studentName?.trim() || rosterName || identifier,
       sessionToken,
       endsAt,
     ],
