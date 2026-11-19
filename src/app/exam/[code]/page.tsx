@@ -94,10 +94,16 @@ export default function ExamEntryPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-excel-700">
             Exam Lab
           </p>
-          <CardTitle>{test?.title || "Loading exam…"}</CardTitle>
+          <CardTitle>
+            {error && !test
+              ? "Exam unavailable"
+              : test?.title || "Loading exam…"}
+          </CardTitle>
           <CardDescription>
             {test?.description ||
-              "Enter your Moodle username to begin the practical exam."}
+              (error
+                ? error
+                : "Enter your Moodle username to begin the practical exam.")}
           </CardDescription>
         </CardHeader>
         <CardContent>

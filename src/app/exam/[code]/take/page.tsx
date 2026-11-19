@@ -23,6 +23,10 @@ function TakeExamInner() {
         setError("Missing attempt id");
         return;
       }
+      const fromQuery = search.get("session");
+      if (fromQuery) {
+        localStorage.setItem(`examlab_attempt_${attemptId}`, fromQuery);
+      }
       const sessionToken =
         localStorage.getItem(`examlab_attempt_${attemptId}`) || "";
       if (!sessionToken) {
