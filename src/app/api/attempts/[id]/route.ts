@@ -6,6 +6,8 @@ import {
   getAttempt,
   getTasksForTest,
   normalizeAnswer,
+  publicTestView,
+  redactTasksForStudent,
 } from "@/lib/attempt-service";
 import type { TestRow } from "@/lib/types";
 
@@ -39,34 +41,29 @@ export async function GET(request: Request, { params }: Params) {
   ]);
   const tasks = await getTasksForTest(attempt.test_id);
   const answers = await getAnswers(id);
-  const events = await sql(
-    "select * from security_events where attempt_id = $1 order by created_at asc",
-    [id],
-  );
+  const events = teacher
+    ? await sql(
+        "select * from security_events where attempt_id = $1 order by created_at asc",
+        [id],
+      )
+    : [];
 
-  // Students only see current + previous locked answers, not future templates details beyond current
+  const isTeacher = Boolean(teacher);
   const visibleTasks =
-    teacher || attempt.status !== "in_progress"
+    isTeacher || attempt.status !== "in_progress"
       ? tasks
-      : tasks.map((t, index) =>
-          index > attempt.current_task_index
-            ? {
-                ...t,
-                instructions: "Locked until previous tasks are completed.",
-                template: {},
-                config: {},
-              }
-            : t,
-        );
+      : redactTasksForStudent(tasks, attempt.current_task_index);
+
+  const { session_token: _token, ...safeAttempt } = attempt;
 
   return NextResponse.json({
-    attempt,
-    test: testRows[0],
+    attempt: safeAttempt,
+    test: isTeacher ? testRows[0] : publicTestView(testRows[0]),
     tasks: visibleTasks,
     answers: Object.fromEntries(
       answers.map((a) => [a.task_id, normalizeAnswer(a).answer]),
     ),
-    answerMeta: answers,
+    answerMeta: isTeacher ? answers : undefined,
     events,
   });
 }

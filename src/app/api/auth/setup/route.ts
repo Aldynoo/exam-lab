@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  requireIdentity,
+  requireTeamRole,
+} from "../../../../../cursor/identity";
+import {
   createTeacherSession,
   hashPassword,
   teacherCount,
@@ -16,39 +20,77 @@ const schema = z.object({
   loadSampleExam: z.boolean().optional(),
 });
 
-export async function GET() {
+export async function GET(request: Request) {
   await ensureReady();
   const count = await teacherCount();
-  return NextResponse.json({
-    setupRequired: count === 0,
-    teacherCount: count,
-  });
+  const identity = await requireIdentity(request);
+  const signedIn =
+    !(identity instanceof Response) && identity.kind === "person";
+
+  return NextResponse.json(
+    {
+      setupRequired: count === 0,
+      teacherCount: count,
+      signedIn,
+      viewerName:
+        signedIn && !(identity instanceof Response) ? identity.name : "",
+    },
+    { headers: { "cache-control": "private, no-store" } },
+  );
 }
 
 export async function POST(request: Request) {
   await ensureReady();
+
+  const identity = await requireIdentity(request);
+  if (identity instanceof Response) {
+    return NextResponse.json(
+      {
+        error:
+          "Sign in to Cursor to create the teacher account. Open this app while signed in, then retry setup.",
+      },
+      { status: 401, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+  if (identity.kind !== "person") {
+    return NextResponse.json(
+      { error: "Only a signed-in person can create the teacher account." },
+      { status: 403, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+
+  // On team apps, only team admins may claim the teacher role.
+  if (identity.appVisibility === "team") {
+    const admin = requireTeamRole(identity, ["admin"]);
+    if (admin instanceof Response) {
+      return NextResponse.json(
+        {
+          error:
+            "Only a Cursor team admin can create the teacher account for this app.",
+        },
+        { status: 403, headers: { "cache-control": "private, no-store" } },
+      );
+    }
+  }
+
   const count = await teacherCount();
   if (count > 0) {
     return NextResponse.json(
       { error: "Setup is closed. Sign in with an existing teacher account." },
-      { status: 403 },
+      { status: 403, headers: { "cache-control": "private, no-store" } },
     );
   }
 
-  let secretOk = true;
   try {
     const { getSessionSecretKey } = await import("@/lib/auth");
     getSessionSecretKey();
   } catch {
-    secretOk = false;
-  }
-  if (!secretOk) {
     return NextResponse.json(
       {
         error:
           "Teacher session signing is not configured. Set TEACHER_SESSION_SECRET before creating an account.",
       },
-      { status: 503 },
+      { status: 503, headers: { "cache-control": "private, no-store" } },
     );
   }
 
@@ -59,7 +101,7 @@ export async function POST(request: Request) {
         error:
           "Provide a valid email, name, and password (at least 10 characters).",
       },
-      { status: 400 },
+      { status: 400, headers: { "cache-control": "private, no-store" } },
     );
   }
 
@@ -71,10 +113,16 @@ export async function POST(request: Request) {
     name: string;
     created_at: string;
   }>(
-    `insert into teachers (id, email, name, password_hash)
-     values ($1, $2, $3, $4)
+    `insert into teachers (id, email, name, password_hash, cursor_sub)
+     values ($1, $2, $3, $4, $5)
      returning id, email, name, created_at`,
-    [id, parsed.data.email.toLowerCase(), parsed.data.name.trim(), passwordHash],
+    [
+      id,
+      parsed.data.email.toLowerCase(),
+      parsed.data.name.trim(),
+      passwordHash,
+      identity.sub,
+    ],
   );
 
   const teacher = rows[0];
@@ -85,12 +133,15 @@ export async function POST(request: Request) {
 
   await createTeacherSession(teacher);
 
-  return NextResponse.json({
-    teacher: {
-      id: teacher.id,
-      email: teacher.email,
-      name: teacher.name,
+  return NextResponse.json(
+    {
+      teacher: {
+        id: teacher.id,
+        email: teacher.email,
+        name: teacher.name,
+      },
+      sample,
     },
-    sample,
-  });
+    { headers: { "cache-control": "private, no-store" } },
+  );
 }

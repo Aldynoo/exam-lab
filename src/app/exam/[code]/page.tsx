@@ -71,14 +71,15 @@ export default function ExamEntryPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not start exam");
+      const sessionToken = String(data.sessionToken || "");
+      if (!sessionToken || !data.attempt?.id) {
+        throw new Error("Exam session was not issued. Try again.");
+      }
       localStorage.setItem(
         `examlab_session_${test.access_code}_${identifier.trim().toLowerCase()}`,
-        data.attempt.session_token,
+        sessionToken,
       );
-      localStorage.setItem(
-        `examlab_attempt_${data.attempt.id}`,
-        data.attempt.session_token,
-      );
+      localStorage.setItem(`examlab_attempt_${data.attempt.id}`, sessionToken);
       router.push(`/exam/${test.access_code}/take?attempt=${data.attempt.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start exam");

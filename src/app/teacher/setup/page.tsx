@@ -25,6 +25,7 @@ export default function TeacherSetupPage() {
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
   const [closed, setClosed] = useState(false);
+  const [viewerHint, setViewerHint] = useState("");
 
   useEffect(() => {
     async function check() {
@@ -39,12 +40,20 @@ export default function TeacherSetupPage() {
           setChecking(false);
           return;
         }
+        if (data.viewerName) {
+          setViewerHint(` (${data.viewerName})`);
+        }
         if (data.setupRequired === false) {
           setClosed(true);
           setChecking(false);
           return;
         }
         if (data.setupRequired === true) {
+          if (data.signedIn === false) {
+            setError(
+              "Sign in to Cursor first, then open this setup page again. Local preview uses a simulated signed-in viewer.",
+            );
+          }
           setChecking(false);
           return;
         }
@@ -132,8 +141,10 @@ export default function TeacherSetupPage() {
         <CardHeader>
           <CardTitle>Create teacher account</CardTitle>
           <CardDescription>
-            First-time setup. Choose your own email and a strong password. This
-            form is unavailable after the first account is created.
+            First-time setup for the signed-in Cursor user
+            {viewerHint}. Choose an email and strong password for the teacher
+            dashboard. On team apps, only a team admin can do this. Setup closes
+            after the first account.
           </CardDescription>
         </CardHeader>
         <CardContent>

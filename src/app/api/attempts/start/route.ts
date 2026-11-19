@@ -4,6 +4,8 @@ import { ensureReady, sql } from "@/lib/db";
 import {
   getTasksForTest,
   getTestByCode,
+  publicTestView,
+  redactTasksForStudent,
 } from "@/lib/attempt-service";
 import { generateId } from "@/lib/utils";
 import type { AttemptRow, TestRow } from "@/lib/types";
@@ -18,6 +20,24 @@ const schema = z.object({
     .regex(/^[a-zA-Z0-9._@+-]+$/, "Invalid student identifier"),
   studentName: z.string().trim().max(200).optional(),
 });
+
+function studentAttemptPayload(
+  attempt: AttemptRow,
+  test: TestRow,
+  tasks: ReturnType<typeof redactTasksForStudent>,
+  answers: Record<string, unknown>,
+  resumed: boolean,
+) {
+  const { session_token, ...safeAttempt } = attempt;
+  return {
+    attempt: safeAttempt,
+    sessionToken: session_token,
+    test: publicTestView(test),
+    tasks,
+    answers,
+    resumed,
+  };
+}
 
 export async function POST(request: Request) {
   await ensureReady();
@@ -45,9 +65,7 @@ export async function POST(request: Request) {
   }
 
   const identifier = parsed.data.studentIdentifier.trim();
-  const requireRoster = Boolean(
-    (test as TestRow & { require_roster?: boolean }).require_roster ?? true,
-  );
+  const requireRoster = Boolean(test.require_roster ?? true);
 
   if (requireRoster) {
     const roster = await sql<{ id: string; display_name: string }>(
@@ -94,23 +112,26 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     }
-    return NextResponse.json({
-      attempt,
-      test,
-      tasks,
-      answers: Object.fromEntries(
-        (
-          await sql<{ task_id: string; answer: Record<string, unknown> }>(
-            "select task_id, answer from task_answers where attempt_id = $1",
-            [attempt.id],
-          )
-        ).map((a) => [
-          a.task_id,
-          typeof a.answer === "string" ? JSON.parse(a.answer) : a.answer,
-        ]),
+    const answers = Object.fromEntries(
+      (
+        await sql<{ task_id: string; answer: Record<string, unknown> }>(
+          "select task_id, answer from task_answers where attempt_id = $1",
+          [attempt.id],
+        )
+      ).map((a) => [
+        a.task_id,
+        typeof a.answer === "string" ? JSON.parse(a.answer) : a.answer,
+      ]),
+    );
+    return NextResponse.json(
+      studentAttemptPayload(
+        attempt,
+        test,
+        redactTasksForStudent(tasks, attempt.current_task_index),
+        answers,
+        true,
       ),
-      resumed: true,
-    });
+    );
   }
 
   const rosterName = requireRoster
@@ -145,11 +166,13 @@ export async function POST(request: Request) {
     ],
   );
 
-  return NextResponse.json({
-    attempt: rows[0],
-    test,
-    tasks,
-    answers: {},
-    resumed: false,
-  });
+  return NextResponse.json(
+    studentAttemptPayload(
+      rows[0],
+      test,
+      redactTasksForStudent(tasks, 0),
+      {},
+      false,
+    ),
+  );
 }

@@ -55,6 +55,36 @@ export async function getTasksForTest(testId: string): Promise<TaskRow[]> {
   return rows.map(normalizeTask);
 }
 
+/** Hide future task content from students still in progress. */
+export function redactTasksForStudent(
+  tasks: TaskRow[],
+  currentTaskIndex: number,
+): TaskRow[] {
+  return tasks.map((t, index) =>
+    index > currentTaskIndex
+      ? {
+          ...t,
+          instructions: "Locked until previous tasks are completed.",
+          template: {},
+          config: {},
+        }
+      : t,
+  );
+}
+
+export function publicTestView(test: TestRow) {
+  return {
+    id: test.id,
+    title: test.title,
+    description: test.description,
+    access_code: test.access_code,
+    time_limit_minutes: test.time_limit_minutes,
+    require_seb: test.require_seb,
+    terminate_on_focus_loss: test.terminate_on_focus_loss,
+    require_roster: test.require_roster,
+  };
+}
+
 export async function getAttempt(id: string): Promise<AttemptRow | null> {
   const rows = await sql<AttemptRow>("select * from attempts where id = $1", [
     id,
