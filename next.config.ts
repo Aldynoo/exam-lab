@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
     "@univerjs/presets",
     "@univerjs/preset-sheets-core",
   ],
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
 };
 
 export default nextConfig;

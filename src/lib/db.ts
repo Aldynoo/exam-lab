@@ -25,7 +25,8 @@ export async function sql<T = Record<string, unknown>>(
 }
 
 async function startLocal(): Promise<PGlite> {
-  const db = new PGlite();
+  const dataDir = path.join(process.cwd(), "data", "pglite");
+  const db = new PGlite(dataDir);
   const migrationsDir = path.join(process.cwd(), "migrations");
   const files = (await readdir(migrationsDir).catch(() => []))
     .filter((f) => f.endsWith(".sql"))
