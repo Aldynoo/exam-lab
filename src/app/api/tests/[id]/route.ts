@@ -1,0 +1,155 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getTeacherSession } from "@/lib/auth";
+import { ensureSeeded, sql } from "@/lib/db";
+import { getTasksForTest, normalizeTask } from "@/lib/attempt-service";
+import type { TaskRow } from "@/lib/types";
+
+type Params = { params: Promise<{ id: string }> };
+
+async function ownedTest(id: string, teacherId: string) {
+  const rows = await sql(
+    "select * from tests where id = $1 and teacher_id = $2",
+    [id, teacherId],
+  );
+  return rows[0] ?? null;
+}
+
+export async function GET(_request: Request, { params }: Params) {
+  await ensureSeeded();
+  const teacher = await getTeacherSession();
+  if (!teacher) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const { id } = await params;
+  const test = await ownedTest(id, teacher.id);
+  if (!test) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  const tasks = await getTasksForTest(id);
+  const attempts = await sql(
+    `select id, student_identifier, student_name, status, current_task_index,
+            started_at, submitted_at, overall_score, termination_reason
+     from attempts where test_id = $1 order by started_at desc`,
+    [id],
+  );
+  const students = await sql(
+    "select * from students where teacher_id = $1 order by display_name",
+    [teacher.id],
+  );
+  return NextResponse.json({ test, tasks, attempts, students });
+}
+
+const updateSchema = z.object({
+  title: z.string().min(1).optional(),
+  description: z.string().optional(),
+  time_limit_minutes: z.number().int().positive().nullable().optional(),
+  require_seb: z.boolean().optional(),
+  terminate_on_focus_loss: z.boolean().optional(),
+  available_from: z.string().nullable().optional(),
+  available_to: z.string().nullable().optional(),
+});
+
+export async function PATCH(request: Request, { params }: Params) {
+  await ensureSeeded();
+  const teacher = await getTeacherSession();
+  if (!teacher) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const { id } = await params;
+  const test = await ownedTest(id, teacher.id);
+  if (!test) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  const parsed = updateSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  }
+  const d = parsed.data;
+  const rows = await sql(
+    `update tests set
+      title = coalesce($2, title),
+      description = coalesce($3, description),
+      time_limit_minutes = coalesce($4, time_limit_minutes),
+      require_seb = coalesce($5, require_seb),
+      terminate_on_focus_loss = coalesce($6, terminate_on_focus_loss),
+      available_from = coalesce($7, available_from),
+      available_to = coalesce($8, available_to),
+      updated_at = NOW()
+     where id = $1
+     returning *`,
+    [
+      id,
+      d.title ?? null,
+      d.description ?? null,
+      d.time_limit_minutes === undefined ? null : d.time_limit_minutes,
+      d.require_seb ?? null,
+      d.terminate_on_focus_loss ?? null,
+      d.available_from === undefined ? null : d.available_from,
+      d.available_to === undefined ? null : d.available_to,
+    ],
+  );
+  return NextResponse.json({ test: rows[0] });
+}
+
+export async function DELETE(_request: Request, { params }: Params) {
+  await ensureSeeded();
+  const teacher = await getTeacherSession();
+  if (!teacher) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const { id } = await params;
+  const test = await ownedTest(id, teacher.id);
+  if (!test) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  await sql("delete from tests where id = $1", [id]);
+  return NextResponse.json({ ok: true });
+}
+
+export async function PUT(request: Request, { params }: Params) {
+  // Replace task list
+  await ensureSeeded();
+  const teacher = await getTeacherSession();
+  if (!teacher) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const { id } = await params;
+  const test = await ownedTest(id, teacher.id);
+  if (!test) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  const body = await request.json().catch(() => null);
+  const tasks = Array.isArray(body?.tasks) ? body.tasks : null;
+  if (!tasks) {
+    return NextResponse.json({ error: "Invalid tasks" }, { status: 400 });
+  }
+
+  await sql("delete from tasks where test_id = $1", [id]);
+  const { generateId } = await import("@/lib/utils");
+  const saved: TaskRow[] = [];
+  for (let i = 0; i < tasks.length; i++) {
+    const t = tasks[i];
+    const rows = await sql<TaskRow>(
+      `insert into tasks (
+        id, test_id, position, type, title, instructions, max_score, config, template
+      ) values ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb)
+      returning *`,
+      [
+        t.id || generateId("tsk"),
+        id,
+        i,
+        t.type,
+        t.title,
+        t.instructions ?? "",
+        t.max_score ?? 10,
+        JSON.stringify(t.config ?? {}),
+        JSON.stringify(t.template ?? {}),
+      ],
+    );
+    saved.push(normalizeTask(rows[0]));
+  }
+  return NextResponse.json({ tasks: saved });
+}

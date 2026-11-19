@@ -1,0 +1,32 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --excel-50: #eef8f1;
+  --excel-100: #d7efdf;
+  --excel-500: #2e8b57;
+  --excel-600: #217346;
+  --excel-700: #185c37;
+  --excel-800: #124a2c;
+  --background: #f4f7f5;
+  --foreground: #14201a;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  color: var(--foreground);
+  background:
+    radial-gradient(circle at top left, rgba(33, 115, 70, 0.12), transparent 28%),
+    radial-gradient(circle at top right, rgba(20, 60, 40, 0.08), transparent 24%),
+    linear-gradient(180deg, #f7faf8 0%, #eef3f0 100%);
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
