@@ -24,19 +24,39 @@ export default function TeacherSetupPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [closed, setClosed] = useState(false);
 
   useEffect(() => {
     async function check() {
-      const res = await fetch("/api/auth/setup");
-      const data = await res.json();
-      if (!data.setupRequired) {
-        router.replace("/teacher/login");
-        return;
+      try {
+        const res = await fetch("/api/auth/setup");
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data) {
+          setError(
+            data?.error ||
+              "Could not check setup status. Refresh the page or try again.",
+          );
+          setChecking(false);
+          return;
+        }
+        if (data.setupRequired === false) {
+          setClosed(true);
+          setChecking(false);
+          return;
+        }
+        if (data.setupRequired === true) {
+          setChecking(false);
+          return;
+        }
+        setError("Unexpected setup response. Refresh and try again.");
+        setChecking(false);
+      } catch {
+        setError("Could not reach the server to check setup status.");
+        setChecking(false);
       }
-      setChecking(false);
     }
     void check();
-  }, [router]);
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -76,6 +96,32 @@ export default function TeacherSetupPage() {
     return (
       <main className="mx-auto flex min-h-screen items-center justify-center text-sm text-slate-500">
         Checking setup…
+      </main>
+    );
+  }
+
+  if (closed) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-md items-center px-4">
+        <Card className="w-full">
+          <CardHeader>
+            <CardTitle>Setup already completed</CardTitle>
+            <CardDescription>
+              A teacher account already exists for this app. First-time setup
+              can only run once — sign in with that account instead.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Button asChild className="w-full">
+              <Link href="/teacher/login">Go to teacher sign in</Link>
+            </Button>
+            <p className="text-center text-sm text-slate-500">
+              <Link href="/" className="text-excel-700 hover:underline">
+                Back to home
+              </Link>
+            </p>
+          </CardContent>
+        </Card>
       </main>
     );
   }

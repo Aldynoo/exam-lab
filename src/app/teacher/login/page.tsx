@@ -24,15 +24,18 @@ export default function TeacherLoginPage() {
 
   useEffect(() => {
     async function check() {
-      const res = await fetch("/api/auth/setup");
-      const data = await res.json();
-      if (data.setupRequired) {
-        setSetupRequired(true);
-        router.replace("/teacher/setup");
+      try {
+        const res = await fetch("/api/auth/setup");
+        const data = await res.json();
+        if (data.setupRequired === true) {
+          setSetupRequired(true);
+        }
+      } catch {
+        /* keep login form usable */
       }
     }
     void check();
-  }, [router]);
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -61,57 +64,64 @@ export default function TeacherLoginPage() {
     }
   }
 
-  if (setupRequired) {
-    return (
-      <main className="mx-auto flex min-h-screen items-center justify-center text-sm text-slate-500">
-        Redirecting to setup…
-      </main>
-    );
-  }
-
   return (
     <main className="mx-auto flex min-h-screen max-w-md items-center px-4">
       <Card className="w-full">
         <CardHeader>
           <CardTitle>Teacher sign in</CardTitle>
           <CardDescription>
-            Use the teacher account created during setup.
+            {setupRequired
+              ? "No teacher account exists yet — create one with first-time setup."
+              : "Sign in with the teacher account you created during setup."}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="space-y-4" onSubmit={onSubmit}>
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
+          {setupRequired ? (
+            <div className="space-y-3">
+              <Button asChild className="w-full">
+                <Link href="/teacher/setup">Create teacher account</Link>
+              </Button>
+              <p className="text-center text-sm text-slate-500">
+                <Link href="/" className="text-excel-700 hover:underline">
+                  Back to home
+                </Link>
+              </p>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-            {error && <p className="text-sm text-red-600">{error}</p>}
-            <Button className="w-full" disabled={loading}>
-              {loading ? "Signing in…" : "Sign in"}
-            </Button>
-          </form>
-          <p className="mt-4 text-center text-sm text-slate-500">
-            <Link href="/" className="text-excel-700 hover:underline">
-              Back to home
-            </Link>
-          </p>
+          ) : (
+            <form className="space-y-4" onSubmit={onSubmit}>
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">Password</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+              {error && <p className="text-sm text-red-600">{error}</p>}
+              <Button className="w-full" disabled={loading}>
+                {loading ? "Signing in…" : "Sign in"}
+              </Button>
+              <p className="text-center text-sm text-slate-500">
+                <Link href="/" className="text-excel-700 hover:underline">
+                  Back to home
+                </Link>
+              </p>
+            </form>
+          )}
         </CardContent>
       </Card>
     </main>
