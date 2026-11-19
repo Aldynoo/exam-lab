@@ -5,6 +5,8 @@ import { getTasksForTest } from "@/lib/attempt-service";
 import TestEditor from "@/components/teacher/TestEditor";
 import type { AttemptRow, TestRow } from "@/lib/types";
 
+export const dynamic = "force-dynamic";
+
 type Props = { params: Promise<{ id: string }> };
 
 export default async function TeacherTestPage({ params }: Props) {

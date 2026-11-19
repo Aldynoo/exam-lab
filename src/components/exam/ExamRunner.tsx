@@ -66,10 +66,17 @@ export default function ExamRunner({
     async (
       taskId: string,
       answer: Record<string, unknown>,
-      options?: { lock?: boolean; advance?: boolean; submit?: boolean },
+      options?: {
+        lock?: boolean;
+        advance?: boolean;
+        submit?: boolean;
+        silent?: boolean;
+      },
     ) => {
-      setSaving(true);
-      setMessage(null);
+      if (!options?.silent) {
+        setSaving(true);
+        setMessage(null);
+      }
       try {
         const res = await fetch(`/api/attempts/${attempt.id}/save`, {
           method: "POST",
@@ -89,13 +96,18 @@ export default function ExamRunner({
         if (!res.ok) throw new Error(data.error || "Save failed");
         if (data.attempt) setAttempt(data.attempt);
         setAnswers((prev) => ({ ...prev, [taskId]: answer }));
-        if (options?.submit) setMessage("Test submitted. You may close this window.");
-        else if (options?.advance) setMessage("Task saved. Moving forward…");
+        if (options?.submit) {
+          setMessage("Test submitted. You may close this window.");
+        } else if (options?.advance) {
+          setMessage("Task saved. Moving forward…");
+        }
       } catch (error) {
-        setMessage(error instanceof Error ? error.message : "Could not save");
+        if (!options?.silent) {
+          setMessage(error instanceof Error ? error.message : "Could not save");
+        }
         throw error;
       } finally {
-        setSaving(false);
+        if (!options?.silent) setSaving(false);
       }
     },
     [attempt.id, sessionToken],
@@ -107,7 +119,7 @@ export default function ExamRunner({
       if (locked) return;
       if (saveTimer.current) window.clearTimeout(saveTimer.current);
       saveTimer.current = window.setTimeout(() => {
-        void persist(taskId, answer).catch(() => undefined);
+        void persist(taskId, answer, { silent: true }).catch(() => undefined);
       }, 800);
     },
     [locked, persist],
@@ -115,6 +127,10 @@ export default function ExamRunner({
 
   async function handleNext() {
     if (!currentTask || locked) return;
+    if (saveTimer.current) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
     const answer = answers[currentTask.id] || {};
     await persist(currentTask.id, answer, {
       lock: true,

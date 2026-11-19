@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -105,15 +105,42 @@ export default function TestEditor({
 }: Props) {
   const [test, setTest] = useState(initialTest);
   const [tasks, setTasks] = useState(initialTasks);
-  const [attempts] = useState(initialAttempts);
+  const [attempts, setAttempts] = useState(initialAttempts);
   const [students, setStudents] = useState(initialStudents);
   const [importText, setImportText] = useState(
     "moodle.dana,Dana Petrič\nmoodle.erik,Erik Zupan",
   );
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [refreshingAttempts, setRefreshingAttempts] = useState(false);
 
   const examPath = useMemo(() => `/exam/${test.access_code}`, [test.access_code]);
+
+  const refreshAttempts = useCallback(async () => {
+    setRefreshingAttempts(true);
+    try {
+      const res = await fetch(`/api/tests/${test.id}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not refresh attempts");
+      if (Array.isArray(data.attempts)) setAttempts(data.attempts);
+      if (Array.isArray(data.students)) setStudents(data.students);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Refresh failed");
+    } finally {
+      setRefreshingAttempts(false);
+    }
+  }, [test.id]);
+
+  useEffect(() => {
+    void refreshAttempts();
+    const onFocus = () => void refreshAttempts();
+    window.addEventListener("focus", onFocus);
+    const id = window.setInterval(() => void refreshAttempts(), 15000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.clearInterval(id);
+    };
+  }, [refreshAttempts]);
 
   async function saveMeta() {
     setSaving(true);
@@ -492,11 +519,21 @@ export default function TestEditor({
         </Card>
 
         <Card>
-          <CardHeader>
-            <CardTitle>Attempts</CardTitle>
-            <CardDescription>
-              Monitor in-progress, submitted, and terminated attempts.
-            </CardDescription>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+            <div>
+              <CardTitle>Attempts</CardTitle>
+              <CardDescription>
+                Monitor in-progress, submitted, and terminated attempts.
+              </CardDescription>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={refreshingAttempts}
+              onClick={() => void refreshAttempts()}
+            >
+              {refreshingAttempts ? "Refreshing…" : "Refresh"}
+            </Button>
           </CardHeader>
           <CardContent>
             {attempts.length === 0 ? (
