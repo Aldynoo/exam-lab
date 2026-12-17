@@ -20,16 +20,16 @@ export default function HomePage() {
           Practical exams in the browser — spreadsheets, quizzes, SQL, and web.
         </h1>
         <p className="mt-5 max-w-2xl text-lg text-slate-600">
-          Drop a link into Moodle. Students work through sequential tasks with
-          autosave and controlled navigation. Teachers review real submissions
-          and grade manually.
+          Run it on your own machine or school server — no Cursor subscription
+          required. Drop a link into Moodle; students work through sequential
+          tasks with autosave; teachers grade the real submissions.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Button asChild size="lg">
-            <Link href="/teacher/login">Teacher dashboard</Link>
+            <Link href="/teacher/setup">First-time teacher setup</Link>
           </Button>
           <Button asChild size="lg" variant="outline">
-            <Link href="/teacher/setup">First-time teacher setup</Link>
+            <Link href="/teacher/login">Teacher sign in</Link>
           </Button>
         </div>
         <dl className="mt-14 grid max-w-3xl gap-6 text-sm text-slate-600 md:grid-cols-3">

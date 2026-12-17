@@ -26,6 +26,7 @@ export default function TeacherSetupPage() {
   const [checking, setChecking] = useState(true);
   const [closed, setClosed] = useState(false);
   const [viewerHint, setViewerHint] = useState("");
+  const [localMode, setLocalMode] = useState(true);
 
   useEffect(() => {
     async function check() {
@@ -40,6 +41,7 @@ export default function TeacherSetupPage() {
           setChecking(false);
           return;
         }
+        setLocalMode(Boolean(data.localMode ?? !data.cursorHosted));
         if (data.viewerName) {
           setViewerHint(` (${data.viewerName})`);
         }
@@ -49,9 +51,9 @@ export default function TeacherSetupPage() {
           return;
         }
         if (data.setupRequired === true) {
-          if (data.signedIn === false) {
+          if (data.cursorHosted && data.signedIn === false) {
             setError(
-              "Sign in to Cursor first, then open this setup page again. Local preview uses a simulated signed-in viewer.",
+              "Sign in to Cursor first, then open this setup page again.",
             );
           }
           setChecking(false);
@@ -141,10 +143,9 @@ export default function TeacherSetupPage() {
         <CardHeader>
           <CardTitle>Create teacher account</CardTitle>
           <CardDescription>
-            First-time setup for the signed-in Cursor user
-            {viewerHint}. Choose an email and strong password for the teacher
-            dashboard. On team apps, only a team admin can do this. Setup closes
-            after the first account.
+            {localMode
+              ? "Local / self-hosted setup — no Cursor subscription required. Choose your teacher email and a strong password. Setup closes after the first account."
+              : `Cursor-hosted setup for the signed-in user${viewerHint}. On team apps, only a team admin can do this. Setup closes after the first account.`}
           </CardDescription>
         </CardHeader>
         <CardContent>

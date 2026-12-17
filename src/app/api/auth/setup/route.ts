@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  requireIdentity,
+  getIdentity,
   requireTeamRole,
 } from "../../../../../cursor/identity";
 import {
@@ -10,6 +10,7 @@ import {
   teacherCount,
 } from "@/lib/auth";
 import { ensureReady, sql } from "@/lib/db";
+import { isCursorHosted } from "@/lib/hosting";
 import { createSampleExamForTeacher } from "@/lib/seed";
 import { generateId } from "@/lib/utils";
 
@@ -23,17 +24,18 @@ const schema = z.object({
 export async function GET(request: Request) {
   await ensureReady();
   const count = await teacherCount();
-  const identity = await requireIdentity(request);
-  const signedIn =
-    !(identity instanceof Response) && identity.kind === "person";
+  const identity = await getIdentity(request);
+  const signedIn = identity.verified && identity.kind === "person";
+  const cursorHosted = isCursorHosted();
 
   return NextResponse.json(
     {
       setupRequired: count === 0,
       teacherCount: count,
       signedIn,
-      viewerName:
-        signedIn && !(identity instanceof Response) ? identity.name : "",
+      viewerName: signedIn ? identity.name : "",
+      cursorHosted,
+      localMode: !cursorHosted,
     },
     { headers: { "cache-control": "private, no-store" } },
   );
@@ -41,37 +43,38 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   await ensureReady();
+  const cursorHosted = isCursorHosted();
+  const identity = await getIdentity(request);
 
-  const identity = await requireIdentity(request);
-  if (identity instanceof Response) {
-    return NextResponse.json(
-      {
-        error:
-          "Sign in to Cursor to create the teacher account. Open this app while signed in, then retry setup.",
-      },
-      { status: 401, headers: { "cache-control": "private, no-store" } },
-    );
-  }
-  if (identity.kind !== "person") {
-    return NextResponse.json(
-      { error: "Only a signed-in person can create the teacher account." },
-      { status: 403, headers: { "cache-control": "private, no-store" } },
-    );
-  }
+  let cursorSub: string | null = null;
 
-  // On team apps, only team admins may claim the teacher role.
-  if (identity.appVisibility === "team") {
-    const admin = requireTeamRole(identity, ["admin"]);
-    if (admin instanceof Response) {
+  if (cursorHosted) {
+    // Cursor private/team apps: bind setup to the signed-in Cursor person.
+    if (!identity.verified || identity.kind !== "person") {
       return NextResponse.json(
         {
           error:
-            "Only a Cursor team admin can create the teacher account for this app.",
+            "Sign in to Cursor to create the teacher account, then open setup again.",
         },
-        { status: 403, headers: { "cache-control": "private, no-store" } },
+        { status: 401, headers: { "cache-control": "private, no-store" } },
       );
     }
+    if (identity.appVisibility === "team") {
+      const admin = requireTeamRole(identity, ["admin"]);
+      if (admin instanceof Response) {
+        return NextResponse.json(
+          {
+            error:
+              "Only a Cursor team admin can create the teacher account for this app.",
+          },
+          { status: 403, headers: { "cache-control": "private, no-store" } },
+        );
+      }
+    }
+    cursorSub = identity.sub;
   }
+  // Local / self-hosted: no Cursor gate — first visitor who completes setup
+  // becomes the teacher with their chosen password (no default credentials).
 
   const count = await teacherCount();
   if (count > 0) {
@@ -121,7 +124,7 @@ export async function POST(request: Request) {
       parsed.data.email.toLowerCase(),
       parsed.data.name.trim(),
       passwordHash,
-      identity.sub,
+      cursorSub,
     ],
   );
 
