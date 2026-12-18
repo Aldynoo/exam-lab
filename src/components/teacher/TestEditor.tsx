@@ -151,6 +151,7 @@ export default function TestEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: test.title,
+          subject: test.subject ?? "",
           description: test.description,
           time_limit_minutes: test.time_limit_minutes,
           require_seb: test.require_seb,
@@ -301,6 +302,13 @@ export default function TestEditor({
             <Input
               value={test.title}
               onChange={(e) => setTest({ ...test, title: e.target.value })}
+            />
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <Label>Predmet</Label>
+            <Input
+              value={test.subject ?? ""}
+              onChange={(e) => setTest({ ...test, subject: e.target.value })}
             />
           </div>
           <div className="space-y-2 md:col-span-2">

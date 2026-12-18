@@ -15,6 +15,8 @@ export interface Teacher {
   id: string;
   email: string;
   name: string;
+  role: "admin" | "professor" | "student";
+  professor_id: string | null;
   created_at: string;
 }
 
@@ -22,6 +24,7 @@ export interface TestRow {
   id: string;
   teacher_id: string;
   title: string;
+  subject: string;
   description: string;
   access_code: string;
   time_limit_minutes: number | null;

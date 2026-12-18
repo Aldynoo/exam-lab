@@ -1,18 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getTeacherSession } from "@/lib/auth";
+import { getTeacherSession, loadOwnedTest } from "@/lib/auth";
 import { ensureReady, sql } from "@/lib/db";
 import { getTasksForTest, normalizeTask } from "@/lib/attempt-service";
 import type { TaskRow } from "@/lib/types";
 
 type Params = { params: Promise<{ id: string }> };
 
-async function ownedTest(id: string, teacherId: string) {
-  const rows = await sql(
-    "select * from tests where id = $1 and teacher_id = $2",
-    [id, teacherId],
-  );
-  return rows[0] ?? null;
+async function ownedTest(
+  id: string,
+  teacher: NonNullable<Awaited<ReturnType<typeof getTeacherSession>>>,
+) {
+  return loadOwnedTest(teacher, id);
 }
 
 export async function GET(_request: Request, { params }: Params) {
@@ -22,7 +21,7 @@ export async function GET(_request: Request, { params }: Params) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { id } = await params;
-  const test = await ownedTest(id, teacher.id);
+  const test = await ownedTest(id, teacher);
   if (!test) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -47,6 +46,7 @@ const updateSchema = z.object({
   require_seb: z.boolean().optional(),
   terminate_on_focus_loss: z.boolean().optional(),
   require_roster: z.boolean().optional(),
+  subject: z.string().max(120).optional(),
   available_from: z.string().nullable().optional(),
   available_to: z.string().nullable().optional(),
 });
@@ -58,7 +58,7 @@ export async function PATCH(request: Request, { params }: Params) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { id } = await params;
-  const test = await ownedTest(id, teacher.id);
+  const test = await ownedTest(id, teacher);
   if (!test) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -78,6 +78,7 @@ export async function PATCH(request: Request, { params }: Params) {
       require_roster = coalesce($7, require_roster),
       available_from = coalesce($8, available_from),
       available_to = coalesce($9, available_to),
+      subject = coalesce($10, subject),
       updated_at = NOW()
      where id = $1
      returning *`,
@@ -91,6 +92,7 @@ export async function PATCH(request: Request, { params }: Params) {
       d.require_roster ?? null,
       d.available_from === undefined ? null : d.available_from,
       d.available_to === undefined ? null : d.available_to,
+      d.subject === undefined ? null : d.subject,
     ],
   );
   return NextResponse.json({ test: rows[0] });
@@ -103,7 +105,7 @@ export async function DELETE(_request: Request, { params }: Params) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { id } = await params;
-  const test = await ownedTest(id, teacher.id);
+  const test = await ownedTest(id, teacher);
   if (!test) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -119,7 +121,7 @@ export async function PUT(request: Request, { params }: Params) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { id } = await params;
-  const test = await ownedTest(id, teacher.id);
+  const test = await ownedTest(id, teacher);
   if (!test) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }

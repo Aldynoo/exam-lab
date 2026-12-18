@@ -11,15 +11,19 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  if (teacher.role === "student") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
   const tests = await sql(
     `select t.*,
       (select count(*)::int from tasks where test_id = t.id) as task_count,
       (select count(*)::int from attempts where test_id = t.id) as attempt_count,
       (select count(*)::int from attempts where test_id = t.id and status = 'submitted') as submitted_count
      from tests t
-     where teacher_id = $1
+     where ($2 = 'admin' or t.teacher_id = $1)
      order by created_at desc`,
-    [teacher.id],
+    [teacher.id, teacher.role],
   );
   return NextResponse.json({ tests });
 }
@@ -38,7 +42,7 @@ const createSchema = z.object({
 export async function POST(request: Request) {
   await ensureReady();
   const teacher = await getTeacherSession();
-  if (!teacher) {
+  if (!teacher || teacher.role !== "professor") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

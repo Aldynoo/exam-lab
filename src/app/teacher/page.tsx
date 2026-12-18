@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { homeForRole } from "@/lib/roles";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -34,10 +35,14 @@ export default function TeacherDashboardPage() {
   async function load() {
     const me = await fetch("/api/auth/me");
     if (!me.ok) {
-      router.replace("/teacher/login");
+      router.replace("/");
       return;
     }
     const meData = await me.json();
+    if (meData.teacher?.role !== "professor") {
+      router.replace(homeForRole(meData.teacher?.role));
+      return;
+    }
     setTeacherName(meData.teacher?.name || "");
     const res = await fetch("/api/tests");
     const data = await res.json();
@@ -76,7 +81,7 @@ export default function TeacherDashboardPage() {
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/teacher/login");
+    router.push("/");
   }
 
   return (
@@ -86,19 +91,18 @@ export default function TeacherDashboardPage() {
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-excel-700">
             Exam Lab
           </p>
-          <h1 className="text-3xl font-semibold text-slate-900">
-            Teacher dashboard
-          </h1>
+          <h1 className="text-3xl font-semibold text-slate-900">Testi</h1>
           <p className="mt-1 text-slate-600">
-            Signed in as {teacherName || "teacher"}
+            Prijavljen kot {teacherName || "profesor"}. Delaš teste in ocenjuješ
+            dijake.
           </p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => void logout()}>
-            Sign out
+            Odjava
           </Button>
           <Button onClick={() => void createTest()} disabled={creating}>
-            {creating ? "Creating…" : "Create test"}
+            {creating ? "Ustvarjam…" : "Nov test"}
           </Button>
         </div>
       </div>

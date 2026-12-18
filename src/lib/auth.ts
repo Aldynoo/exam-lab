@@ -42,7 +42,9 @@ export async function verifyPassword(
   return bcrypt.compare(password, hash);
 }
 
-export async function createTeacherSession(teacher: Teacher): Promise<void> {
+export async function createTeacherSession(
+  teacher: Pick<Teacher, "id" | "email" | "name">,
+): Promise<void> {
   const token = await new SignJWT({
     sub: teacher.id,
     email: teacher.email,
@@ -78,7 +80,7 @@ export async function getTeacherSession(): Promise<Teacher | null> {
     const id = String(payload.sub ?? "");
     if (!id) return null;
     const rows = await sql<Teacher>(
-      "select id, email, name, created_at from teachers where id = $1",
+      "select id, email, name, role, professor_id, created_at from teachers where id = $1",
       [id],
     );
     return rows[0] ?? null;
@@ -93,6 +95,26 @@ export async function requireTeacher(): Promise<Teacher> {
     throw new Error("UNAUTHORIZED");
   }
   return teacher;
+}
+
+export async function loadOwnedTest<T>(
+  user: Teacher,
+  testId: string,
+): Promise<T | null> {
+  if (user.role === "student") return null;
+  const rows = await sql<T>(
+    "select * from tests where id = $1 and ($2 = 'admin' or teacher_id = $3)",
+    [testId, user.role, user.id],
+  );
+  return rows[0] ?? null;
+}
+
+export async function adminCount(): Promise<number> {
+  await ensureReady();
+  const rows = await sql<{ count: string }>(
+    "select count(*)::text as count from teachers where role = 'admin'",
+  );
+  return Number(rows[0]?.count ?? 0);
 }
 
 export async function teacherCount(): Promise<number> {

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getTeacherSession } from "@/lib/auth";
+import { getTeacherSession, loadOwnedTest } from "@/lib/auth";
 import { ensureReady, sql } from "@/lib/db";
 import { getTasksForTest } from "@/lib/attempt-service";
 import TestEditor from "@/components/teacher/TestEditor";
@@ -12,14 +12,10 @@ type Props = { params: Promise<{ id: string }> };
 export default async function TeacherTestPage({ params }: Props) {
   await ensureReady();
   const teacher = await getTeacherSession();
-  if (!teacher) redirect("/teacher/login");
+  if (!teacher || teacher.role === "student") redirect("/");
 
   const { id } = await params;
-  const tests = await sql<TestRow>(
-    "select * from tests where id = $1 and teacher_id = $2",
-    [id, teacher.id],
-  );
-  const test = tests[0];
+  const test = await loadOwnedTest<TestRow>(teacher, id);
   if (!test) redirect("/teacher");
 
   const tasks = await getTasksForTest(id);

@@ -50,6 +50,7 @@ export async function POST(request: Request) {
     id: string;
     email: string;
     name: string;
+    role: "admin" | "professor" | "student";
     password_hash: string;
     created_at: string;
   }>(
@@ -73,7 +74,6 @@ export async function POST(request: Request) {
     id: teacher.id,
     email: teacher.email,
     name: teacher.name,
-    created_at: teacher.created_at,
   });
 
   return NextResponse.json({
@@ -81,6 +81,7 @@ export async function POST(request: Request) {
       id: teacher.id,
       email: teacher.email,
       name: teacher.name,
+      role: teacher.role,
     },
   });
 }

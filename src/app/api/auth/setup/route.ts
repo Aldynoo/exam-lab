@@ -5,9 +5,9 @@ import {
   requireTeamRole,
 } from "../../../../../cursor/identity";
 import {
+  adminCount,
   createTeacherSession,
   hashPassword,
-  teacherCount,
 } from "@/lib/auth";
 import { ensureReady, sql } from "@/lib/db";
 import { isCursorHosted } from "@/lib/hosting";
@@ -29,7 +29,7 @@ const schema = z.object({
 
 export async function GET(request: Request) {
   await ensureReady();
-  const count = await teacherCount();
+  const count = await adminCount();
   const identity = await getIdentity(request);
   const signedIn = identity.verified && identity.kind === "person";
   const cursorHosted = isCursorHosted();
@@ -82,10 +82,10 @@ export async function POST(request: Request) {
   // Local / self-hosted: no Cursor gate — first visitor who completes setup
   // becomes the teacher with their chosen password (no default credentials).
 
-  const count = await teacherCount();
+  const count = await adminCount();
   if (count > 0) {
     return NextResponse.json(
-      { error: "Setup is closed. Sign in with an existing teacher account." },
+      { error: "An administrator already exists. Sign in instead." },
       { status: 403, headers: { "cache-control": "private, no-store" } },
     );
   }
@@ -126,14 +126,15 @@ export async function POST(request: Request) {
     username: string;
     created_at: string;
   }>(
-    `insert into teachers (id, email, name, username, password_hash, cursor_sub)
-     values ($1, $2, $3, $4, $5, $6)
+    `insert into teachers (id, email, name, username, password_hash, cursor_sub, role)
+     values ($1, $2, $3, $4, $5, $6, 'admin')
      returning id, email, name, username, created_at`,
     [id, email, name, username, passwordHash, cursorSub],
   );
 
   const teacher = rows[0];
-  const loginUrl = new URL("/teacher/login", request.url).toString();
+  const loginUrl = new URL("/", request.url).toString();
+  let emailSent = true;
   try {
     await sendRegistrationEmail({
       to: teacher.email,
@@ -143,20 +144,19 @@ export async function POST(request: Request) {
       loginUrl,
     });
   } catch (error) {
-    await sql("delete from teachers where id = $1", [teacher.id]);
-    const message =
-      error instanceof MailConfigError
-        ? error.message
-        : error instanceof Error
+    if (error instanceof MailConfigError) {
+      emailSent = false;
+    } else {
+      await sql("delete from teachers where id = $1", [teacher.id]);
+      const message =
+        error instanceof Error
           ? `Registracijskega sporočila ni bilo mogoče poslati: ${error.message}`
           : "Registracijskega sporočila ni bilo mogoče poslati.";
-    return NextResponse.json(
-      { error: message },
-      {
-        status: error instanceof MailConfigError ? 503 : 502,
-        headers: { "cache-control": "private, no-store" },
-      },
-    );
+      return NextResponse.json(
+        { error: message },
+        { status: 502, headers: { "cache-control": "private, no-store" } },
+      );
+    }
   }
 
   let sample: { testId: string; accessCode: string } | null = null;
@@ -173,8 +173,10 @@ export async function POST(request: Request) {
         email: teacher.email,
         name: teacher.name,
         username: teacher.username,
+        role: "admin",
       },
-      emailedTo: teacher.email,
+      emailSent,
+      emailedTo: emailSent ? teacher.email : null,
       sample,
     },
     { headers: { "cache-control": "private, no-store" } },

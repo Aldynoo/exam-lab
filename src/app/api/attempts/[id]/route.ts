@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getTeacherSession } from "@/lib/auth";
+import { getTeacherSession, loadOwnedTest } from "@/lib/auth";
 import { ensureReady, sql } from "@/lib/db";
 import {
   getAnswers,
@@ -25,11 +25,8 @@ export async function GET(request: Request, { params }: Params) {
   const sessionToken = request.headers.get("x-session-token");
 
   if (teacher) {
-    const owned = await sql<TestRow>(
-      "select * from tests where id = $1 and teacher_id = $2",
-      [attempt.test_id, teacher.id],
-    );
-    if (!owned[0]) {
+    const owned = await loadOwnedTest(teacher, attempt.test_id);
+    if (!owned) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
   } else if (!sessionToken || sessionToken !== attempt.session_token) {

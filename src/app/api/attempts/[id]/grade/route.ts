@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getTeacherSession } from "@/lib/auth";
+import { getTeacherSession, loadOwnedTest } from "@/lib/auth";
 import { ensureReady, sql } from "@/lib/db";
 import { getAttempt } from "@/lib/attempt-service";
 import type { TestRow } from "@/lib/types";
@@ -34,11 +34,8 @@ export async function POST(request: Request, { params }: Params) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const owned = await sql<TestRow>(
-    "select * from tests where id = $1 and teacher_id = $2",
-    [attempt.test_id, teacher.id],
-  );
-  if (!owned[0]) {
+  const owned = await loadOwnedTest<TestRow>(teacher, attempt.test_id);
+  if (!owned) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

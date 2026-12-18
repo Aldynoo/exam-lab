@@ -93,5 +93,14 @@ export async function ensureReady(): Promise<void> {
   await sql(
     "CREATE UNIQUE INDEX IF NOT EXISTS teachers_username_lower_uidx ON teachers (lower(username))",
   );
+  await sql(
+    "ALTER TABLE teachers ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'professor'",
+  );
+  await sql(
+    "ALTER TABLE teachers ADD COLUMN IF NOT EXISTS professor_id TEXT REFERENCES teachers(id) ON DELETE SET NULL",
+  );
+  await sql(
+    "ALTER TABLE tests ADD COLUMN IF NOT EXISTS subject TEXT NOT NULL DEFAULT ''",
+  );
   g.__examlabDb!.ready = true;
 }

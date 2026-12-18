@@ -13,17 +13,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  generatePassword,
-  PROFESSOR_NAME,
-  usernameFromName,
-} from "@/lib/credentials";
+import { generatePassword, usernameFromName } from "@/lib/credentials";
 
 export default function TeacherSetupPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
-  const [name, setName] = useState(PROFESSOR_NAME);
-  const [username, setUsername] = useState(usernameFromName(PROFESSOR_NAME));
+  const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [emailedTo, setEmailedTo] = useState<string | null>(null);
@@ -115,7 +111,7 @@ export default function TeacherSetupPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Setup failed");
-      setEmailedTo(data.emailedTo || email);
+      setEmailedTo(data.emailSent ? data.emailedTo || email : "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Setup failed");
     } finally {
@@ -131,22 +127,23 @@ export default function TeacherSetupPage() {
     );
   }
 
-  if (emailedTo) {
+  if (emailedTo !== null) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md items-center px-4">
         <Card className="w-full">
           <CardHeader>
             <CardTitle>Registracija uspešna</CardTitle>
             <CardDescription>
-              Profesorski račun za {name} je ustvarjen. Uporabniško ime in geslo
-              sta poslana na {emailedTo}.
+              {emailedTo
+                ? `Administrator ${name} je ustvarjen. Podatki so poslani na ${emailedTo}.`
+                : `Administrator ${name} je ustvarjen. E-pošta ni bila poslana, zato se prijavi s podatki, ki si jih pravkar vpisal.`}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <Button
               className="w-full"
               onClick={() => {
-                router.push("/teacher");
+                router.push("/admin");
                 router.refresh();
               }}
             >
@@ -188,11 +185,11 @@ export default function TeacherSetupPage() {
     <main className="mx-auto flex min-h-screen max-w-md items-center px-4">
       <Card className="w-full">
         <CardHeader>
-          <CardTitle>Profesorski račun</CardTitle>
+          <CardTitle>Prvi administrator</CardTitle>
           <CardDescription>
             {localMode
-              ? `Za ${PROFESSOR_NAME} sta pripravljena uporabniško ime in geslo. Lahko ju spremeniš, preden potrdiš. Na e-pošto, ki jo vpišeš, pošljemo potrditev, da je registracija uspela, skupaj s tema podatkom.`
-              : `Cursor-hosted setup for the signed-in user${viewerHint}. A username and password are generated and can be edited. They are emailed to the address entered here. Setup closes after the first account.`}
+              ? "Ta obrazec je samo za prvega administratorja. Nato se prijaviš na prvi strani in tam dodaš profesorje ter dijake."
+              : `Cursor-hosted setup for the signed-in user${viewerHint}. This creates the first administrator.`}
           </CardDescription>
         </CardHeader>
         <CardContent>

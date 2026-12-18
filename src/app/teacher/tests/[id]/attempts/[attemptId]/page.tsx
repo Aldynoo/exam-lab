@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getTeacherSession } from "@/lib/auth";
+import { getTeacherSession, loadOwnedTest } from "@/lib/auth";
 import { ensureReady, sql } from "@/lib/db";
 import {
   getAnswers,
@@ -16,14 +16,11 @@ type Props = {
 export default async function AttemptReviewPage({ params }: Props) {
   await ensureReady();
   const teacher = await getTeacherSession();
-  if (!teacher) redirect("/teacher/login");
+  if (!teacher || teacher.role === "student") redirect("/");
 
   const { id, attemptId } = await params;
-  const tests = await sql<TestRow>(
-    "select * from tests where id = $1 and teacher_id = $2",
-    [id, teacher.id],
-  );
-  if (!tests[0]) redirect("/teacher");
+  const test = await loadOwnedTest<TestRow>(teacher, id);
+  if (!test) redirect("/teacher");
 
   const attempt = await getAttempt(attemptId);
   if (!attempt || attempt.test_id !== id) redirect(`/teacher/tests/${id}`);
@@ -37,7 +34,7 @@ export default async function AttemptReviewPage({ params }: Props) {
 
   return (
     <AttemptReview
-      test={tests[0]}
+      test={test}
       attempt={attempt}
       tasks={tasks}
       answers={Object.fromEntries(answerRows.map((a) => [a.task_id, a.answer]))}
