@@ -11,12 +11,18 @@ import {
 } from "@/lib/auth";
 import { ensureReady, sql } from "@/lib/db";
 import { isCursorHosted } from "@/lib/hosting";
+import { MailConfigError, sendRegistrationEmail } from "@/lib/mail";
 import { createSampleExamForTeacher } from "@/lib/seed";
 import { generateId } from "@/lib/utils";
 
 const schema = z.object({
   email: z.string().email().max(200),
   name: z.string().min(1).max(120),
+  username: z
+    .string()
+    .min(3)
+    .max(32)
+    .regex(/^[a-z0-9](?:[a-z0-9._-]{1,30}[a-z0-9])?$/),
   password: z.string().min(10).max(200),
   loadSampleExam: z.boolean().optional(),
 });
@@ -102,33 +108,57 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Provide a valid email, name, and password (at least 10 characters).",
+          "Provide a valid email, name, username (letters, numbers, . _ -), and password (at least 10 characters).",
       },
       { status: 400, headers: { "cache-control": "private, no-store" } },
     );
   }
 
   const id = generateId("tch");
+  const email = parsed.data.email.toLowerCase();
+  const username = parsed.data.username.toLowerCase();
+  const name = parsed.data.name.trim();
   const passwordHash = await hashPassword(parsed.data.password);
   const rows = await sql<{
     id: string;
     email: string;
     name: string;
+    username: string;
     created_at: string;
   }>(
-    `insert into teachers (id, email, name, password_hash, cursor_sub)
-     values ($1, $2, $3, $4, $5)
-     returning id, email, name, created_at`,
-    [
-      id,
-      parsed.data.email.toLowerCase(),
-      parsed.data.name.trim(),
-      passwordHash,
-      cursorSub,
-    ],
+    `insert into teachers (id, email, name, username, password_hash, cursor_sub)
+     values ($1, $2, $3, $4, $5, $6)
+     returning id, email, name, username, created_at`,
+    [id, email, name, username, passwordHash, cursorSub],
   );
 
   const teacher = rows[0];
+  const loginUrl = new URL("/teacher/login", request.url).toString();
+  try {
+    await sendRegistrationEmail({
+      to: teacher.email,
+      name: teacher.name,
+      username: teacher.username,
+      password: parsed.data.password,
+      loginUrl,
+    });
+  } catch (error) {
+    await sql("delete from teachers where id = $1", [teacher.id]);
+    const message =
+      error instanceof MailConfigError
+        ? error.message
+        : error instanceof Error
+          ? `Registracijskega sporočila ni bilo mogoče poslati: ${error.message}`
+          : "Registracijskega sporočila ni bilo mogoče poslati.";
+    return NextResponse.json(
+      { error: message },
+      {
+        status: error instanceof MailConfigError ? 503 : 502,
+        headers: { "cache-control": "private, no-store" },
+      },
+    );
+  }
+
   let sample: { testId: string; accessCode: string } | null = null;
   if (parsed.data.loadSampleExam !== false) {
     sample = await createSampleExamForTeacher(teacher.id);
@@ -142,7 +172,9 @@ export async function POST(request: Request) {
         id: teacher.id,
         email: teacher.email,
         name: teacher.name,
+        username: teacher.username,
       },
+      emailedTo: teacher.email,
       sample,
     },
     { headers: { "cache-control": "private, no-store" } },

@@ -8,10 +8,13 @@ import {
 } from "@/lib/auth";
 import { ensureReady, sql } from "@/lib/db";
 
-const bodySchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
-});
+const bodySchema = z
+  .object({
+    identifier: z.string().min(1).max(200).optional(),
+    email: z.string().min(1).max(200).optional(),
+    password: z.string().min(1),
+  })
+  .refine((value) => Boolean(value.identifier?.trim() || value.email?.trim()));
 
 export async function POST(request: Request) {
   await ensureReady();
@@ -42,21 +45,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid credentials" }, { status: 400 });
   }
 
+  const identifier = (parsed.data.identifier || parsed.data.email || "").trim();
   const rows = await sql<{
     id: string;
     email: string;
     name: string;
     password_hash: string;
     created_at: string;
-  }>("select * from teachers where lower(email) = lower($1)", [
-    parsed.data.email,
-  ]);
+  }>(
+    `select * from teachers
+     where lower(email) = lower($1)
+        or lower(username) = lower($1)`,
+    [identifier],
+  );
   const teacher = rows[0];
   if (
     !teacher ||
     !(await verifyPassword(parsed.data.password, teacher.password_hash))
   ) {
-    return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Invalid username or password" },
+      { status: 401 },
+    );
   }
 
   await createTeacherSession({

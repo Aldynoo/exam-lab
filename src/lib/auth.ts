@@ -57,7 +57,7 @@ export async function createTeacherSession(teacher: Teacher): Promise<void> {
   jar.set(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production" || hasDatabaseUrl(),
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: SESSION_HOURS * 60 * 60,
   });

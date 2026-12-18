@@ -26,7 +26,7 @@ export default function HomePage() {
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Button asChild size="lg">
-            <Link href="/teacher/setup">First-time teacher setup</Link>
+            <Link href="/teacher/setup">Profesorska registracija</Link>
           </Button>
           <Button asChild size="lg" variant="outline">
             <Link href="/teacher/login">Teacher sign in</Link>

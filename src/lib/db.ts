@@ -1,19 +1,33 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 
 const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
 
 type GlobalDb = {
   pool?: pg.Pool;
-  local?: Promise<PGlite>;
+  local?: Promise<{
+    query: <T>(text: string, params?: unknown[]) => Promise<{ rows: T[] }>;
+    exec: (sql: string) => Promise<unknown>;
+  }>;
   ready?: boolean;
   queue?: Promise<unknown>;
 };
 
 const g = globalThis as typeof globalThis & { __examlabDb?: GlobalDb };
 g.__examlabDb ??= {};
+
+/** Supabase and other hosted Postgres servers require TLS. */
+export function postgresSsl(connectionString: string): pg.ConnectionConfig["ssl"] {
+  if (
+    /supabase\.(co|com)/i.test(connectionString) ||
+    /sslmode=require/i.test(connectionString) ||
+    process.env.PGSSL === "require"
+  ) {
+    return { rejectUnauthorized: false };
+  }
+  return undefined;
+}
 
 export async function sql<T = Record<string, unknown>>(
   text: string,
@@ -22,9 +36,18 @@ export async function sql<T = Record<string, unknown>>(
   if (databaseUrl !== "") {
     g.__examlabDb!.pool ??= new pg.Pool({
       connectionString: databaseUrl,
-      max: 5,
+      max: process.env.VERCEL ? 1 : 5,
+      idleTimeoutMillis: 5_000,
+      connectionTimeoutMillis: 10_000,
+      ssl: postgresSsl(databaseUrl),
     });
     return (await g.__examlabDb!.pool.query(text, params)).rows as T[];
+  }
+
+  if (process.env.VERCEL) {
+    throw new Error(
+      "DATABASE_URL is missing. On Vercel, set it to the Supabase Postgres connection string.",
+    );
   }
 
   const run = async () => {
@@ -49,7 +72,8 @@ export async function sql<T = Record<string, unknown>>(
   }
 }
 
-async function startLocal(): Promise<PGlite> {
+async function startLocal() {
+  const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite();
   const migrationsDir = path.join(process.cwd(), "migrations");
   const files = (await readdir(migrationsDir).catch(() => []))
@@ -65,5 +89,9 @@ async function startLocal(): Promise<PGlite> {
 export async function ensureReady(): Promise<void> {
   if (g.__examlabDb!.ready) return;
   await sql("select 1 as ok");
+  await sql("ALTER TABLE teachers ADD COLUMN IF NOT EXISTS username TEXT");
+  await sql(
+    "CREATE UNIQUE INDEX IF NOT EXISTS teachers_username_lower_uidx ON teachers (lower(username))",
+  );
   g.__examlabDb!.ready = true;
 }

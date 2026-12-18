@@ -16,7 +16,7 @@ import {
 
 export default function TeacherLoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -45,7 +45,7 @@ export default function TeacherLoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ identifier, password }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -72,7 +72,7 @@ export default function TeacherLoginPage() {
           <CardDescription>
             {setupRequired
               ? "No teacher account exists yet — create one with first-time setup."
-              : "Sign in with the teacher account you created during setup."}
+              : "Prijavi se z uporabniškim imenom in geslom, ki sta bila poslana na e-pošto."}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -90,18 +90,17 @@ export default function TeacherLoginPage() {
           ) : (
             <form className="space-y-4" onSubmit={onSubmit}>
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="identifier">Uporabniško ime ali e-pošta</Label>
                 <Input
-                  id="email"
-                  type="email"
+                  id="identifier"
                   autoComplete="username"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
                   required
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
+                <Label htmlFor="password">Geslo</Label>
                 <Input
                   id="password"
                   type="password"
@@ -113,7 +112,7 @@ export default function TeacherLoginPage() {
               </div>
               {error && <p className="text-sm text-red-600">{error}</p>}
               <Button className="w-full" disabled={loading}>
-                {loading ? "Signing in…" : "Sign in"}
+                {loading ? "Prijavljam…" : "Prijava"}
               </Button>
               <p className="text-center text-sm text-slate-500">
                 <Link href="/" className="text-excel-700 hover:underline">

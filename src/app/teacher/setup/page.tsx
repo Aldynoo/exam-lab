@@ -13,13 +13,20 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  generatePassword,
+  PROFESSOR_NAME,
+  usernameFromName,
+} from "@/lib/credentials";
 
 export default function TeacherSetupPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(PROFESSOR_NAME);
+  const [username, setUsername] = useState(usernameFromName(PROFESSOR_NAME));
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [emailedTo, setEmailedTo] = useState<string | null>(null);
   const [loadSample, setLoadSample] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -69,15 +76,28 @@ export default function TeacherSetupPage() {
     void check();
   }, []);
 
+  useEffect(() => {
+    const next = generatePassword();
+    setPassword(next);
+    setConfirm(next);
+  }, []);
+
+  function regenerateCredentials() {
+    setUsername(usernameFromName(name));
+    const next = generatePassword();
+    setPassword(next);
+    setConfirm(next);
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     if (password !== confirm) {
-      setError("Passwords do not match.");
+      setError("Gesli se ne ujemata.");
       return;
     }
     if (password.length < 10) {
-      setError("Password must be at least 10 characters.");
+      setError("Geslo mora imeti vsaj 10 znakov.");
       return;
     }
     setLoading(true);
@@ -88,14 +108,14 @@ export default function TeacherSetupPage() {
         body: JSON.stringify({
           email,
           name,
+          username,
           password,
           loadSampleExam: loadSample,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Setup failed");
-      router.push("/teacher");
-      router.refresh();
+      setEmailedTo(data.emailedTo || email);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Setup failed");
     } finally {
@@ -107,6 +127,33 @@ export default function TeacherSetupPage() {
     return (
       <main className="mx-auto flex min-h-screen items-center justify-center text-sm text-slate-500">
         Checking setup…
+      </main>
+    );
+  }
+
+  if (emailedTo) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-md items-center px-4">
+        <Card className="w-full">
+          <CardHeader>
+            <CardTitle>Registracija uspešna</CardTitle>
+            <CardDescription>
+              Profesorski račun za {name} je ustvarjen. Uporabniško ime in geslo
+              sta poslana na {emailedTo}.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Button
+              className="w-full"
+              onClick={() => {
+                router.push("/teacher");
+                router.refresh();
+              }}
+            >
+              Odpri nadzorno ploščo
+            </Button>
+          </CardContent>
+        </Card>
       </main>
     );
   }
@@ -141,17 +188,17 @@ export default function TeacherSetupPage() {
     <main className="mx-auto flex min-h-screen max-w-md items-center px-4">
       <Card className="w-full">
         <CardHeader>
-          <CardTitle>Create teacher account</CardTitle>
+          <CardTitle>Profesorski račun</CardTitle>
           <CardDescription>
             {localMode
-              ? "Local / self-hosted setup — no Cursor subscription required. Choose your teacher email and a strong password. Setup closes after the first account."
-              : `Cursor-hosted setup for the signed-in user${viewerHint}. On team apps, only a team admin can do this. Setup closes after the first account.`}
+              ? `Za ${PROFESSOR_NAME} sta pripravljena uporabniško ime in geslo. Lahko ju spremeniš, preden potrdiš. Na e-pošto, ki jo vpišeš, pošljemo potrditev, da je registracija uspela, skupaj s tema podatkom.`
+              : `Cursor-hosted setup for the signed-in user${viewerHint}. A username and password are generated and can be edited. They are emailed to the address entered here. Setup closes after the first account.`}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form className="space-y-4" onSubmit={onSubmit}>
             <div className="space-y-2">
-              <Label htmlFor="name">Display name</Label>
+              <Label htmlFor="name">Ime</Label>
               <Input
                 id="name"
                 value={name}
@@ -160,21 +207,44 @@ export default function TeacherSetupPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="username">Uporabniško ime</Label>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-excel-700 hover:underline"
+                  onClick={regenerateCredentials}
+                >
+                  Znova zgeneriraj
+                </button>
+              </div>
               <Input
-                id="email"
-                type="email"
+                id="username"
                 autoComplete="username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                value={username}
+                onChange={(e) => setUsername(e.target.value.trim().toLowerCase())}
                 required
+                minLength={3}
+                maxLength={32}
+                pattern="[a-z0-9](?:[a-z0-9._-]{1,30}[a-z0-9])?"
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">Password (min 10 characters)</Label>
+              <Label htmlFor="email">E-pošta za potrditev</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                placeholder="profesor@sola.si"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">Geslo (vsaj 10 znakov)</Label>
               <Input
                 id="password"
-                type="password"
+                type="text"
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -183,7 +253,7 @@ export default function TeacherSetupPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="confirm">Confirm password</Label>
+              <Label htmlFor="confirm">Ponovi geslo</Label>
               <Input
                 id="confirm"
                 type="password"
@@ -200,11 +270,11 @@ export default function TeacherSetupPage() {
                 checked={loadSample}
                 onChange={(e) => setLoadSample(e.target.checked)}
               />
-              Create a sample multi-mode exam and roster
+              Ustvari vzorčni izpit in seznam študentov
             </label>
             {error && <p className="text-sm text-red-600">{error}</p>}
             <Button className="w-full" disabled={loading}>
-              {loading ? "Creating…" : "Create account"}
+              {loading ? "Registriram…" : "Registriraj in pošlji na e-pošto"}
             </Button>
           </form>
           <p className="mt-4 text-center text-sm text-slate-500">
